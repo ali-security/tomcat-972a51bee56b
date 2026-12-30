@@ -1,0 +1,52 @@
+# Build-and-pack only: the test suite runs on Travis (.travis.yml).
+name: seal-build
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      # JDK 11 javac with release=8 reproduces the published class files;
+      # JDK 8 javac lays out the constant pool differently.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '11'
+          cache: maven
+          cache-dependency-path: build.properties.default
+
+      - name: Cache Tomcat build dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/tomcat-build-libs
+          key: tomcat-build-libs-${{ runner.os }}-${{ hashFiles('build.properties.default') }}
+
+      - name: Install Ant 1.10.12
+        run: |
+          for i in 1 2 3 4 5; do
+            curl -sSfLo "$RUNNER_TEMP/ant.tar.gz" https://archive.apache.org/dist/ant/binaries/apache-ant-1.10.12-bin.tar.gz && break
+            sleep 10
+          done
+          tar xzf "$RUNNER_TEMP/ant.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/apache-ant-1.10.12/bin" >> "$GITHUB_PATH"
+
+      # -Dyear pins the copyright year build.xml stamps into META-INF/NOTICE
+      # to the release year (its <tstamp> would otherwise use today's year).
+      - name: Build embedded jars
+        run: |
+          java -version
+          ant -version
+          ant -noinput -Dyear=2022 embed-jars
+          mkdir -p seal-dist
+          cp output/embed/tomcat-embed-websocket.jar seal-dist/tomcat-embed-websocket-9.0.63.jar
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tomcat-embed-websocket
+          path: seal-dist/tomcat-embed-websocket-9.0.63.jar
+          if-no-files-found: error
