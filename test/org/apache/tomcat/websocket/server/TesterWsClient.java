@@ -18,8 +18,11 @@ package org.apache.tomcat.websocket.server;
 
 import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.Socket;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 
 import javax.websocket.CloseReason.CloseCode;
@@ -73,6 +76,26 @@ public class TesterWsClient {
         String line = in.readLine();
         while (line != null && !line.isEmpty()) {
             line = in.readLine();
+        }
+    }
+
+    /*
+     * Reads, and discards, any data sent by the server and returns true if the
+     * server closes the connection before the socket read timeout expires.
+     */
+    public boolean isClosedByServer() throws IOException {
+        InputStream is = socket.getInputStream();
+        byte[] buf = new byte[1024];
+        try {
+            while (is.read(buf) != -1) {
+                // Discard
+            }
+            return true;
+        } catch (SocketTimeoutException ste) {
+            return false;
+        } catch (SocketException se) {
+            // Connection reset by the server
+            return true;
         }
     }
 
